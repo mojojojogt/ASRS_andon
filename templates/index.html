@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PLC Andon Sistemi - Genel Konfigürasyon</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #1a2980 0%, #26d0ce 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        .login-card {
+            background: rgba(255, 255, 255, 0.98);
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: none;
+            padding: 12px 30px;
+            font-weight: 600;
+            border-radius: 10px;
+            transition: transform 0.3s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            border: none;
+            border-radius: 10px;
+            transition: transform 0.3s;
+        }
+        .btn-success:hover {
+            transform: translateY(-2px);
+        }
+        .btn-outline-secondary {
+            border-radius: 10px;
+        }
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+        .connected { 
+            background-color: #28a745;
+            animation: pulse 2s infinite;
+        }
+        .disconnected { 
+            background-color: #dc3545;
+        }
+        .configuring { 
+            background-color: #ffc107;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        .form-control, .input-group-text {
+            border-radius: 10px;
+            border: 1px solid #dee2e6;
+        }
+        .form-control:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 0.25rem rgba(102, 126, 234, 0.25);
+        }
+        .tab-content {
+            padding: 20px 0;
+        }
+        .nav-tabs .nav-link {
+            border-radius: 10px 10px 0 0;
+            font-weight: 500;
+        }
+        .nav-tabs .nav-link.active {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-color: #667eea;
+        }
+        .card-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 10px 10px 0 0 !important;
+            font-weight: 600;
+        }
+        .alert {
+            border-radius: 10px;
+            border: none;
+        }
+        .system-logo {
+            font-size: 2.5rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .feature-list {
+            list-style: none;
+            padding: 0;
+        }
+        .feature-list li {
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .feature-list li:last-child {
+            border-bottom: none;
+        }
+        .feature-list i {
+            color: #28a745;
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center align-items-center min-vh-100 py-5">
+            <div class="col-md-8 col-lg-6">
+                <div class="login-card p-4 p-md-5">
+                    <div class="text-center mb-4">
+                        <div class="system-logo mb-3">
+                            <i class="fas fa-industry"></i>
+                        </div>
+                        <h2 class="fw-bold text-dark mb-2">PLC Andon Sistemi</h2>
+                        <p class="text-muted mb-4">Excel Konfigürasyonlu Genel PLC İzleme Sistemi</p>
+                        
+                        <div id="plcStatus" class="alert alert-info d-flex align-items-center">
+                            <div class="status-indicator disconnected"></div>
+                            <span class="ms-2">PLC Bağlı Değil</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Tab Navigation -->
+                    <ul class="nav nav-tabs nav-fill mb-4" id="configTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active" id="connection-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#connection" type="button" role="tab">
+                                <i class="fas fa-plug me-2"></i>PLC Bağlantısı
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="config-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#config" type="button" role="tab">
+                                <i class="fas fa-cog me-2"></i>Konfigürasyon
+                            </button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link" id="info-tab" data-bs-toggle="tab" 
+                                    data-bs-target="#info" type="button" role="tab">
+                                <i class="fas fa-info-circle me-2"></i>Sistem Bilgisi
+                            </button>
+                        </li>
+                    </ul>
+                    
+                    <!-- Tab Content -->
+                    <div class="tab-content" id="configTabsContent">
+                        
+                        <!-- PLC Connection Tab -->
+                        <div class="tab-pane fade show active" id="connection" role="tabpanel">
+                            <div class="mb-4">
+                                <label class="form-label fw-bold">PLC IP Adresi:</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="fas fa-network-wired"></i></span>
+                                    <input type="text" id="plcIp" class="form-control" 
+                                           value="192.168.0.1" placeholder="PLC IP adresini girin">
+                                </div>
+                                <small class="text-muted">Örnek: 192.168.1.10, 10.0.0.5</small>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label class="form-label fw-bold">Rack & Slot:</label>
+                                <div class="row g-2">
+                                    <div class="col">
+                                        <div class="input-group">
+                                            <span class="input-group-text">Rack</span>
+                                            <input type="number" id="rack" class="form-control" value="0" min="0" max="10">
+                                        </div>
+                                    </div>
+                                    <div class="col">
+                                        <div class="input-group">
+                                            <span class="input-group-text">Slot</span>
+                                            <input type="number" id="slot" class="form-control" value="1" min="0" max="10">
+                                        </div>
+                                    </div>
+                                </div>
+                                <small class="text-muted">Siemens S7 PLC'ler için standart: Rack=0, Slot=1</small>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <label class="form-label fw-bold">Konfigürasyon Dosyası:</label>
+                                <div class="input-group mb-2">
+                                    <input type="file" id="configFile" class="form-control" accept=".xlsx">
+                                    <button class="btn btn-outline-secondary" type="button" onclick="uploadConfig()" id="uploadBtn">
+                                        <i class="fas fa-upload me-1"></i>Yükle
+                                    </button>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <button class="btn btn-outline-primary btn-sm" onclick="downloadSampleConfig()">
+                                        <i class="fas fa-download me-1"></i>Örnek Konfig İndir
+                                    </button>
+                                    <button class="btn btn-outline-info btn-sm" onclick="checkExistingConfig()">
+                                        <i class="fas fa-search me-1"></i>Konfig Kontrol Et
+                                    </button>
+                                </div>
+                                <small class="text-muted">Excel konfigürasyon dosyasını seçin veya örnek indirin</small>
+                            </div>
+                            
+                            <div class="d-grid gap-2">
+                                <button id="connectBtn" class="btn btn-primary btn-lg" onclick="connectPLC()">
+                                    <i class="fas fa-plug me-2"></i>PLC'ye Bağlan
+                                </button>
+                                <a href="/dashboard" id="dashboardBtn" class="btn btn-success btn-lg d-none">
+                                    <i class="fas fa-tachometer-alt me-2"></i>Dashboard'a Git
+                                </a>
+                                <button id="testBtn" class="btn btn-outline-info" onclick="testConnection()" style="display: none;">
+                                    <i class="fas fa-bolt me-2"></i>Test Bağlantısı
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <!-- Configuration Tab -->
+                        <div class="tab-pane fade" id="config" role="tabpanel">
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <i class="fas fa-file-excel me-2"></i>Excel Konfigürasyon Formatı
+                                </div>
+                                <div class="card-body">
+                                    <p>Excel dosyanız şu sütunları içermelidir:</p>
+                                    <div class="table-responsive">
+                                        <table class="table table-sm table-bordered">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Sütun Adı</th>
+                                                    <th>Açıklama</th>
+                                                    <th>Örnek</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr>
+                                                    <td>DB_Number</td>
+                                                    <td>Data Block numarası</td>
+                                                    <td>10, 20, 30...</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Byte_Offset</td>
+                                                    <td>Byte pozisyonu</td>
+                                                    <td>0, 2, 4...</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Bit_Offset</td>
+                                                    <td>Bit pozisyonu (bool için)</td>
+                                                    <td>0, 1, 2...</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Data_Type</td>
+                                                    <td>Veri tipi (int, real, bool, dint)</td>
+                                                    <td>int, real, bool</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Variable_Name</td>
+                                                    <td>Değişken adı (İngilizce)</td>
+                                                    <td>motor_speed, temperature</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Description</td>
+                                                    <td>Açıklama (Türkçe)</td>
+                                                    <td>Motor hızı, Sıcaklık</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Min_Value</td>
+                                                    <td>Minimum değer</td>
+                                                    <td>0, -100, 10</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Max_Value</td>
+                                                    <td>Maksimum değer</td>
+                                                    <td>100, 500, 1000</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Alarm_Threshold</td>
+                                                    <td>Alarm eşiği</td>
+                                                    <td>80, 90, 100</td>
+                                                </tr>
+                                                <tr>
+                                                    <td>Unit</td>
+                                                    <td>Birim</td>
+                                                    <td>RPM, °C, %</td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="alert alert-info">
+                                <i class="fas fa-lightbulb me-2"></i>
+                                <strong>İpucu:</strong> Önce "Örnek Konfig İndir" butonu ile örnek dosyayı indirin, 
+                                kendi PLC yapınıza göre düzenleyin ve yükleyin.
+                            </div>
+                        </div>
+                        
+                        <!-- System Info Tab -->
+                        <div class="tab-pane fade" id="info" role="tabpanel">
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <i class="fas fa-info-circle me-2"></i>Sistem Özellikleri
+                                </div>
+                                <div class="card-body">
+                                    <ul class="feature-list">
+                                        <li><i class="fas fa-check-circle"></i> Excel tabanlı dinamik konfigürasyon</li>
+                                        <li><i class="fas fa-check-circle"></i> Tüm Siemens S7 PLC'ler ile uyumlu</li>
+                                        <li><i class="fas fa-check-circle"></i> Gerçek zamanlı veri izleme</li>
+                                        <li><i class="fas fa-check-circle"></i> Otomatik alarm sistemi</li>
+                                        <li><i class="fas fa-check-circle"></i> WebSocket ile canlı güncelleme</li>
+                                        <li><i class="fas fa-check-circle"></i> Responsive dashboard tasarımı</li>
+                                        <li><i class="fas fa-check-circle"></i> Çoklu veri tipi desteği (int, real, bool, dint)</li>
+                                        <li><i class="fas fa-check-circle"></i> Excel'den threshold yönetimi</li>
+                                    </ul>
+                                </div>
+                            </div>
+                            
+                            <div class="row">
+                                <div class="col-md-6 mb-3">
+                                    <div class="card h-100">
+                                        <div class="card-header bg-success text-white">
+                                            <i class="fas fa-bolt me-2"></i>Desteklenen PLC'ler
+                                        </div>
+                                        <div class="card-body">
+                                            <small>
+                                                • Siemens S7-1200<br>
+                                                • Siemens S7-1500<br>
+                                                • Siemens S7-300<br>
+                                                • Siemens S7-400<br>
+                                                • Snap7 destekli tüm PLC'ler
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="card h-100">
+                                        <div class="card-header bg-primary text-white">
+                                            <i class="fas fa-cogs me-2"></i>Sistem Gereksinimleri
+                                        </div>
+                                        <div class="card-body">
+                                            <small>
+                                                • Python 3.7+<br>
+                                                • Snap7 kütüphanesi<br>
+                                                • PLC Ethernet bağlantısı<br>
+                                                • Excel dosya okuma/yazma<br>
+                                                • Modern web tarayıcı
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-4 text-center">
+                        <small class="text-muted">
+                            <i class="fas fa-code me-1"></i>
+                            Genel PLC Andon Sistemi v2.0 | Excel Konfigürasyon Destekli
+                        </small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        // Durum değişkenleri
+        let isConfigLoaded = false;
+        let configFileName = '';
+        
+        // Sayfa yüklendiğinde
+        document.addEventListener('DOMContentLoaded', function() {
+            checkPLCStatus();
+            checkExistingConfig();
+            
+            // Tab değişiminde yükseklik ayarla
+            const tabs = document.querySelectorAll('button[data-bs-toggle="tab"]');
+            tabs.forEach(tab => {
+                tab.addEventListener('shown.bs.tab', function (event) {
+                    adjustCardHeight();
+                });
+            });
+            
+            // İlk yükseklik ayarla
+            setTimeout(adjustCardHeight, 100);
+        });
+        
+        function adjustCardHeight() {
+            const activeTab = document.querySelector('.tab-pane.active');
+            const card = document.querySelector('.login-card');
+            if (activeTab && card) {
+                const newHeight = activeTab.offsetHeight + 300;
+                card.style.minHeight = newHeight + 'px';
+            }
+        }
+        
+        // PLC bağlantısını test et
+        async function testConnection() {
+            const ip = document.getElementById('plcIp').value;
+            const statusDiv = document.getElementById('plcStatus');
+            
+            statusDiv.className = 'alert alert-warning d-flex align-items-center';
+            statusDiv.innerHTML = '<div class="status-indicator configuring"></div><span>Test bağlantısı yapılıyor...</span>';
+            
+            try {
+                const response = await fetch(`/api/plc/test?ip=${encodeURIComponent(ip)}`);
+                const result = await response.json();
+                
+                if (result.success) {
+                    statusDiv.className = 'alert alert-success d-flex align-items-center';
+                    statusDiv.innerHTML = `<div class="status-indicator connected"></div><span>Test başarılı! PLC erişilebilir.</span>`;
+                } else {
+                    statusDiv.className = 'alert alert-danger d-flex align-items-center';
+                    statusDiv.innerHTML = `<div class="status-indicator disconnected"></div><span>Test başarısız: ${result.message}</span>`;
+                }
+            } catch (error) {
+                statusDiv.className = 'alert alert-danger d-flex align-items-center';
+                statusDiv.innerHTML = `<div class="status-indicator disconnected"></div><span>Test hatası: ${error}</span>`;
+            }
+        }
+        
+        // PLC'ye bağlan
+        async function connectPLC() {
+            const ip = document.getElementById('plcIp').value;
+            const rack = document.getElementById('rack').value;
+            const slot = document.getElementById('slot').value;
+            
+            const connectBtn = document.getElementById('connectBtn');
+            const dashboardBtn = document.getElementById('dashboardBtn');
+            const testBtn = document.getElementById('testBtn');
+            const statusDiv = document.getElementById('plcStatus');
+            
+            // Önce konfigürasyon kontrolü
+            if (!isConfigLoaded) {
+                if (!await checkExistingConfig()) {
+                    alert('Lütfen önce bir konfigürasyon dosyası yükleyin veya örnek dosyayı indirip düzenleyin.');
+                    return;
+                }
+            }
+            
+            connectBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Bağlanıyor...';
+            connectBtn.disabled = true;
+            testBtn.style.display = 'none';
+            
+            try {
+                const response = await fetch('/api/plc/connect', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        ip: ip,
+                        rack: parseInt(rack),
+                        slot: parseInt(slot),
+                        config_file: configFileName || 'plc_config.xlsx'
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    statusDiv.className = 'alert alert-success d-flex align-items-center';
+                    statusDiv.innerHTML = `
+                        <div class="status-indicator connected"></div>
+                        <div>
+                            <strong>PLC Bağlantısı Başarılı!</strong><br>
+                            <small>${result.system_name || 'Sistem'} | ${result.data_points || 0} veri noktası</small>
+                        </div>
+                    `;
+                    
+                    // Dashboard butonunu göster
+                    dashboardBtn.classList.remove('d-none');
+                    dashboardBtn.innerHTML = `<i class="fas fa-tachometer-alt me-2"></i>Dashboard'a Git (${result.data_points || 0} Veri Noktası)`;
+                    
+                    // 2 saniye sonra dashboard'a yönlendir
+                    setTimeout(() => {
+                        window.location.href = '/dashboard';
+                    }, 2000);
+                } else {
+                    statusDiv.className = 'alert alert-danger d-flex align-items-center';
+                    statusDiv.innerHTML = `<div class="status-indicator disconnected"></div><span>Bağlantı Hatası: ${result.message}</span>`;
+                    connectBtn.disabled = false;
+                    connectBtn.innerHTML = '<i class="fas fa-plug me-2"></i>Tekrar Dene';
+                    testBtn.style.display = 'block';
+                }
+                
+            } catch (error) {
+                statusDiv.className = 'alert alert-danger d-flex align-items-center';
+                statusDiv.innerHTML = `<div class="status-indicator disconnected"></div><span>Sunucu hatası: ${error}</span>`;
+                connectBtn.disabled = false;
+                connectBtn.innerHTML = '<i class="fas fa-plug me-2"></i>Tekrar Dene';
+                testBtn.style.display = 'block';
+            }
+        }
+        
+        // Konfigürasyon dosyasını yükle
+        async function uploadConfig() {
+            const fileInput = document.getElementById('configFile');
+            const uploadBtn = document.getElementById('uploadBtn');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                alert('Lütfen bir konfigürasyon dosyası seçin');
+                return;
+            }
+            
+            if (!file.name.endsWith('.xlsx')) {
+                alert('Lütfen sadece .xlsx formatında dosya yükleyin');
+                return;
+            }
+            
+            uploadBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-1"></i>Yükleniyor...';
+            uploadBtn.disabled = true;
+            
+            const formData = new FormData();
+            formData.append('config_file', file);
+            
+            try {
+                const response = await fetch('/api/config/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    isConfigLoaded = true;
+                    configFileName = file.name;
+                    
+                    // Yükleme başarılı mesajı
+                    const statusDiv = document.getElementById('plcStatus');
+                    statusDiv.className = 'alert alert-success d-flex align-items-center';
+                    statusDiv.innerHTML = `
+                        <div class="status-indicator connected"></div>
+                        <div>
+                            <strong>Konfigürasyon Yüklendi!</strong><br>
+                            <small>${file.name} başarıyla yüklendi. PLC bağlantısı yapabilirsiniz.</small>
+                        </div>
+                    `;
+                    
+                    alert('Konfigürasyon başarıyla yüklendi! Şimdi PLC bağlantısı yapabilirsiniz.');
+                    
+                    // Test butonunu göster
+                    document.getElementById('testBtn').style.display = 'block';
+                } else {
+                    alert('Yükleme hatası: ' + result.message);
+                }
+            } catch (error) {
+                alert('Sunucu hatası: ' + error);
+            } finally {
+                uploadBtn.innerHTML = '<i class="fas fa-upload me-1"></i>Yükle';
+                uploadBtn.disabled = false;
+            }
+        }
+        
+        // Örnek konfigürasyon indir
+        async function downloadSampleConfig() {
+            try {
+                window.open('/api/config/sample', '_blank');
+                
+                const statusDiv = document.getElementById('plcStatus');
+                statusDiv.className = 'alert alert-info d-flex align-items-center';
+                statusDiv.innerHTML = `
+                    <div class="status-indicator configuring"></div>
+                    <div>
+                        <strong>Örnek Dosya İndiriliyor...</strong><br>
+                        <small>İndirme tamamlandıktan sonra dosyayı düzenleyip yükleyin.</small>
+                    </div>
+                `;
+            } catch (error) {
+                alert('İndirme hatası: ' + error);
+            }
+        }
+        
+        // Mevcut konfigürasyonu kontrol et
+        async function checkExistingConfig() {
+            try {
+                const response = await fetch('/api/config/check');
+                const result = await response.json();
+                
+                if (result.exists) {
+                    isConfigLoaded = true;
+                    configFileName = result.filename;
+                    
+                    const statusDiv = document.getElementById('plcStatus');
+                    if (!statusDiv.innerHTML.includes('Konfigürasyon')) {
+                        statusDiv.className = 'alert alert-success d-flex align-items-center';
+                        statusDiv.innerHTML = `
+                            <div class="status-indicator connected"></div>
+                            <div>
+                                <strong>Konfigürasyon Mevcut!</strong><br>
+                                <small>${result.filename} yüklü. PLC bağlantısı yapabilirsiniz.</small>
+                            </div>
+                        `;
+                    }
+                    
+                    document.getElementById('testBtn').style.display = 'block';
+                    return true;
+                }
+                return false;
+            } catch (error) {
+                console.log('Config check error:', error);
+                return false;
+            }
+        }
+        
+        // PLC durumunu kontrol et
+        async function checkPLCStatus() {
+            try {
+                const response = await fetch('/api/plc/status');
+                const status = await response.json();
+                
+                if (status.connected) {
+                    document.getElementById('plcStatus').className = 'alert alert-success d-flex align-items-center';
+                    document.getElementById('plcStatus').innerHTML = `
+                        <div class="status-indicator connected"></div>
+                        <div>
+                            <strong>PLC Bağlı!</strong><br>
+                            <small>${status.system_name || 'Sistem'} | ${status.ip_address}</small>
+                        </div>
+                    `;
+                    document.getElementById('dashboardBtn').classList.remove('d-none');
+                    document.getElementById('connectBtn').style.display = 'none';
+                }
+            } catch (error) {
+                console.log('Status check error:', error);
+            }
+        }
+        
+        // Test API endpoint'i için backend'e ekleme yapılması gerekiyor
+        // Eğer yoksa bu fonksiyonu kullanmayın veya backend'e ekleyin
+        async function checkPLCTestEndpoint() {
+            try {
+                const response = await fetch('/api/plc/test?ip=127.0.0.1');
+                // Eğer 404 gelirse endpoint yok demektir
+                if (response.status === 404) {
+                    document.getElementById('testBtn').style.display = 'none';
+                }
+            } catch (error) {
+                document.getElementById('testBtn').style.display = 'none';
+            }
+        }
+        
+        // Sayfa yüklendiğinde test butonunu kontrol et
+        checkPLCTestEndpoint();
+    </script>
+</body>
+</html>

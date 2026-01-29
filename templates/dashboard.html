@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ASRS Dashboard - Batarya Depolama Sistemi</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.5.0/socket.io.min.js"></script>
+    <style>
+        :root {
+            --color-success: #28a745;
+            --color-warning: #ffc107;
+            --color-danger: #dc3545;
+            --color-info: #17a2b8;
+            --color-primary: #007bff;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            color: #f8f9fa;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+        }
+        
+        .navbar {
+            background: rgba(26, 26, 46, 0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .card {
+            background: rgba(30, 30, 46, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            transition: transform 0.3s;
+            margin-bottom: 20px;
+        }
+        
+        .card:hover {
+            transform: translateY(-3px);
+            border-color: rgba(0, 123, 255, 0.3);
+        }
+        
+        .card-header {
+            background: rgba(26, 26, 46, 0.9);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            font-weight: 600;
+            color: #adb5bd;
+        }
+        
+        .value-display {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin: 10px 0;
+        }
+        
+        .unit {
+            font-size: 0.9rem;
+            color: #adb5bd;
+        }
+        
+        .status-badge {
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        
+        .status-online { background: rgba(40, 167, 69, 0.2); color: var(--color-success); }
+        .status-warning { background: rgba(255, 193, 7, 0.2); color: var(--color-warning); }
+        .status-error { background: rgba(220, 53, 69, 0.2); color: var(--color-danger); }
+        .status-offline { background: rgba(108, 117, 125, 0.2); color: #6c757d; }
+        
+        .progress {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .alarm-card {
+            border-left: 5px solid var(--color-danger);
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(220, 53, 69, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 53, 69, 0); }
+        }
+        
+        .stacker-card {
+            border: 2px solid;
+            transition: all 0.3s;
+        }
+        
+        .stacker-working { border-color: var(--color-success); }
+        .stacker-waiting { border-color: var(--color-warning); }
+        .stacker-error { border-color: var(--color-danger); }
+        
+        .conveyor-health {
+            font-size: 0.9rem;
+            padding: 3px 10px;
+            border-radius: 10px;
+            display: inline-block;
+        }
+        
+        .health-good { background: rgba(40, 167, 69, 0.2); color: var(--color-success); }
+        .health-warning { background: rgba(255, 193, 7, 0.2); color: var(--color-warning); }
+        .health-bad { background: rgba(220, 53, 69, 0.2); color: var(--color-danger); }
+        
+        .dashboard-container {
+            padding: 20px;
+        }
+        
+        .last-update {
+            font-size: 0.9rem;
+            color: #6c757d;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark">
+        <div class="container-fluid">
+            <a class="navbar-brand d-flex align-items-center" href="#">
+                <i class="fas fa-warehouse fa-2x me-3 text-primary"></i>
+                <div>
+                    <h4 class="mb-0 fw-bold">ASRS Dashboard</h4>
+                    <small class="text-muted">Batarya Otomatik Depolama Sistemi</small>
+                </div>
+            </a>
+            
+            <div class="d-flex align-items-center">
+                <div id="connectionStatus" class="status-badge status-offline me-3">
+                    <i class="fas fa-circle me-1"></i>PLC Bağlı Değil
+                </div>
+                
+                <div class="text-end me-3">
+                    <div class="last-update">Son Güncelleme</div>
+                    <div id="lastUpdate" class="fw-bold">--:--:--</div>
+                </div>
+                
+                <button class="btn btn-outline-light btn-sm me-2" onclick="location.reload()">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                
+                <button id="disconnectBtn" class="btn btn-outline-danger btn-sm" onclick="disconnectPLC()">
+                    <i class="fas fa-power-off me-1"></i>Bağlantıyı Kes
+                </button>
+            </div>
+        </div>
+    </nav>
+    
+    <!-- Dashboard Container -->
+    <div class="dashboard-container">
+        <!-- Row 1: System Overview -->
+        <div class="row">
+            <!-- Stok Durumu -->
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-boxes me-2"></i>ASRS Stok Durumu</span>
+                        <span class="badge bg-dark">Kapasite: 256</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center mb-3">
+                            <div class="col-4">
+                                <div class="value-display text-success" id="currentStock">0</div>
+                                <div class="text-muted">Dolu Adet</div>
+                            </div>
+                            <div class="col-4">
+                                <div class="value-display text-warning" id="emptySlots">256</div>
+                                <div class="text-muted">Boş Kapasite</div>
+                            </div>
+                            <div class="col-4">
+                                <div class="value-display" id="occupancyRate">0%</div>
+                                <div class="text-muted">Doluluk</div>
+                            </div>
+                        </div>
+                        <div class="progress mb-2" style="height: 20px;">
+                            <div id="occupancyBar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <small class="text-muted">Hedef: <%90</small>
+                            <small id="stockStatusText" class="text-success">Normal</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Günlük Akış -->
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-exchange-alt me-2"></i>Günlük Akış İstatistikleri
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center">
+                            <div class="col-3">
+                                <div class="text-muted">Günlük Giriş</div>
+                                <div class="value-display text-info" id="dailyInbound">0</div>
+                            </div>
+                            <div class="col-3">
+                                <div class="text-muted">Günlük Çıkış</div>
+                                <div class="value-display text-info" id="dailyOutbound">0</div>
+                            </div>
+                            <div class="col-3">
+                                <div class="text-muted">Vardiya Giriş</div>
+                                <div class="value-display" id="shiftInbound">0</div>
+                            </div>
+                            <div class="col-3">
+                                <div class="text-muted">Vardiya Çıkış</div>
+                                <div class="value-display" id="shiftOutbound">0</div>
+                            </div>
+                        </div>
+                        <div class="row mt-3 text-center">
+                            <div class="col-6">
+                                <div class="text-muted">Saatlik Giriş</div>
+                                <div class="value-display" id="hourlyInbound">0</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted">Saatlik Çıkış</div>
+                                <div class="value-display" id="hourlyOutbound">0</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Row 2: Stacker Robots -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-robot me-2"></i>Stacker Robotlar (4 Adet)</span>
+                        <span class="badge bg-info" id="totalMoves">Toplam Taşıma: 0</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row" id="stackerStatus">
+                            <!-- Stacker kartları buraya eklenecek -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Row 3: Conveyor Health & FIFO -->
+        <div class="row">
+            <!-- Konveyör Sağlığı -->
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-conveyor-belt me-2"></i>Konveyör Hattı Sağlığı (262 Hat)</span>
+                        <span class="conveyor-health health-good" id="conveyorHealthText">Sağlık: 100%</span>
+                    </div>
+                    <div class="card-body">
+                        <div class="row text-center mb-3">
+                            <div class="col-3">
+                                <div class="value-display text-success" id="conveyorActive">0</div>
+                                <div class="text-muted">Aktif</div>
+                            </div>
+                            <div class="col-3">
+                                <div class="value-display text-warning" id="conveyorStopped">0</div>
+                                <div class="text-muted">Duran</div>
+                            </div>
+                            <div class="col-3">
+                                <div class="value-display text-danger" id="conveyorFault">0</div>
+                                <div class="text-muted">Hata</div>
+                            </div>
+                            <div class="col-3">
+                                <div class="value-display text-info" id="conveyorJam">0</div>
+                                <div class="text-muted">Tıkanma</div>
+                            </div>
+                        </div>
+                        <div class="progress mb-2" style="height: 15px;">
+                            <div class="progress-bar bg-success" id="healthBar" style="width: 100%"></div>
+                        </div>
+                        <div class="d-flex justify-content-between">
+                            <small class="text-muted">Ortalama Çevrim Süresi: <span id="avgCycleTime">0</span> sn</small>
+                            <small class="text-muted">Verim: <span id="stackerEfficiency">0</span>%</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- FIFO & Battery Safety -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-clock me-2"></i>FIFO & Batarya Güvenliği
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <div class="text-muted">En Eski Batarya</div>
+                            <div class="value-display" id="oldestBattery">0 saat</div>
+                            <small class="text-muted">Depoda bekleyen süre</small>
+                        </div>
+                        <div class="mb-3">
+                            <div class="text-muted">Ortalama Depolama</div>
+                            <div class="value-display" id="avgStorage">0 saat</div>
+                        </div>
+                        <div class="row">
+                            <div class="col-6">
+                                <div class="text-muted">Aşırı Isınan</div>
+                                <div class="value-display text-danger" id="overheatBattery">0</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-muted">Bloklanan</div>
+                                <div class="value-display text-warning" id="blockedBattery">0</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Row 4: Alarms & Performance -->
+        <div class="row">
+            <!-- Alarmlar -->
+            <div class="col-md-6">
+                <div class="card alarm-card" id="alarmSection" style="display: none;">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="text-danger"><i class="fas fa-exclamation-triangle me-2"></i>Aktif Alarmlar</span>
+                        <span class="badge bg-danger" id="alarmCount">0</span>
+                    </div>
+                    <div class="card-body">
+                        <div id="alarmList">
+                            <!-- Alarmlar buraya eklenecek -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Performans KPI -->
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-chart-line me-2"></i>Performans Göstergeleri
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-dark table-sm">
+                            <tbody>
+                                <tr>
+                                    <td><i class="fas fa-bullseye me-2"></i>Hedef vs Gerçekleşen</td>
+                                    <td class="text-end"><span id="targetActual">0</span>%</td>
+                                </tr>
+                                <tr>
+                                    <td><i class="fas fa-tachometer-alt me-2"></i>Stacker Verimliliği</td>
+                                    <td class="text-end"><span id="performanceEfficiency">0</span>%</td>
+                                </tr>
+                                <tr>
+                                    <td><i class="fas fa-chart-pie me-2"></i>ASRS Doluluk Oranı</td>
+                                    <td class="text-end"><span id="performanceOccupancy">0</span>%</td>
+                                </tr>
+                                <tr>
+                                    <td><i class="fas fa-stopwatch me-2"></i>Ort. Görev Süresi</td>
+                                    <td class="text-end"><span id="avgTaskTime">0</span> sn</td>
+                                </tr>
+                                <tr>
+                                    <td><i class="fas fa-shield-alt me-2"></i>Sistem Güvenliği</td>
+                                    <td class="text-end"><span id="safetyStatus" class="badge bg-success">OK</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Row 5: System Details -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="fas fa-table me-2"></i>Sistem Detayları
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-dark table-hover table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Parametre</th>
+                                        <th>Değer</th>
+                                        <th>Birim</th>
+                                        <th>DB No</th>
+                                        <th>Byte</th>
+                                        <th>Min</th>
+                                        <th>Max</th>
+                                        <th>Durum</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dataTable">
+                                    <!-- Detaylı veriler buraya eklenecek -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- JavaScript -->
+    <script>
+        // WebSocket bağlantısı
+        const socket = io();
+        
+        // Bağlantı durumu
+        socket.on('connect', function() {
+            console.log('WebSocket bağlantısı kuruldu');
+            updateConnectionStatus(true);
+            socket.emit('request_update');
+        });
+        
+        socket.on('disconnect', function() {
+            console.log('WebSocket bağlantısı kesildi');
+            updateConnectionStatus(false);
+        });
+        
+        socket.on('data_update', function(data) {
+            console.log('Yeni ASRS verisi:', data);
+            updateDashboard(data);
+        });
+        
+        // Dashboard'ı güncelle
+        function updateDashboard(data) {
+            if (!data || !data.raw_data) return;
+            
+            const raw = data.raw_data;
+            const calc = data.calculated_values || {};
+            
+            // Son güncelleme zamanı
+            document.getElementById('lastUpdate').textContent = data.timestamp || '--:--:--';
+            
+            // Stok bilgileri
+            document.getElementById('currentStock').textContent = raw.current_stock || 0;
+            document.getElementById('emptySlots').textContent = raw.empty_slots || 256;
+            document.getElementById('occupancyRate').textContent = `${calc.occupancy_percentage || 0}%`;
+            
+            // Doluluk bar
+            const occupancyBar = document.getElementById('occupancyBar');
+            const occupancy = calc.occupancy_percentage || 0;
+            occupancyBar.style.width = `${occupancy}%`;
+            
+            if (occupancy > 90) {
+                occupancyBar.className = 'progress-bar bg-danger';
+                document.getElementById('stockStatusText').className = 'text-danger';
+                document.getElementById('stockStatusText').textContent = 'YÜKSEK';
+            } else if (occupancy > 70) {
+                occupancyBar.className = 'progress-bar bg-warning';
+                document.getElementById('stockStatusText').className = 'text-warning';
+                document.getElementById('stockStatusText').textContent = 'ORTA';
+            } else {
+                occupancyBar.className = 'progress-bar bg-success';
+                document.getElementById('stockStatusText').className = 'text-success';
+                document.getElementById('stockStatusText').textContent = 'NORMAL';
+            }
+            
+            // Günlük akış
+            document.getElementById('dailyInbound').textContent = raw.daily_inbound || 0;
+            document.getElementById('dailyOutbound').textContent = raw.daily_outbound || 0;
+            document.getElementById('shiftInbound').textContent = raw.shift_inbound || 0;
+            document.getElementById('shiftOutbound').textContent = raw.shift_outbound || 0;
+            document.getElementById('hourlyInbound').textContent = raw.hourly_throughput_in || 0;
+            document.getElementById('hourlyOutbound').textContent = raw.hourly_throughput_out || 0;
+            
+            // Konveyör sağlığı
+            document.getElementById('conveyorActive').textContent = raw.conveyor_active || 0;
+            document.getElementById('conveyorStopped').textContent = raw.conveyor_stopped || 0;
+            document.getElementById('conveyorFault').textContent = raw.conveyor_fault || 0;
+            document.getElementById('conveyorJam').textContent = raw.conveyor_jam_count || 0;
+            document.getElementById('avgCycleTime').textContent = (raw.avg_cycle_time || 0).toFixed(1);
+            
+            const healthBar = document.getElementById('healthBar');
+            const health = calc.conveyor_health || 100;
+            healthBar.style.width = `${health}%`;
+            
+            const healthText = document.getElementById('conveyorHealthText');
+            healthText.textContent = `Sağlık: ${health}%`;
+            
+            if (health < 70) {
+                healthBar.className = 'progress-bar bg-danger';
+                healthText.className = 'conveyor-health health-bad';
+            } else if (health < 90) {
+                healthBar.className = 'progress-bar bg-warning';
+                healthText.className = 'conveyor-health health-warning';
+            } else {
+                healthBar.className = 'progress-bar bg-success';
+                healthText.className = 'conveyor-health health-good';
+            }
+            
+            // FIFO bilgileri
+            document.getElementById('oldestBattery').textContent = (raw.oldest_battery_hours || 0).toFixed(1) + ' saat';
+            document.getElementById('avgStorage').textContent = (raw.avg_storage_hours || 0).toFixed(1) + ' saat';
+            document.getElementById('overheatBattery').textContent = raw.battery_overheat_count || 0;
+            document.getElementById('blockedBattery').textContent = raw.battery_blocked_count || 0;
+            
+            // Performans KPI
+            document.getElementById('targetActual').textContent = (raw.target_vs_actual || 0).toFixed(1);
+            document.getElementById('performanceEfficiency').textContent = calc.stacker_efficiency || 0;
+            document.getElementById('performanceOccupancy').textContent = calc.occupancy_percentage || 0;
+            document.getElementById('avgTaskTime').textContent = (raw.avg_task_time || 0).toFixed(1);
+            
+            // Toplam taşıma
+            document.getElementById('totalMoves').textContent = `Toplam Taşıma: ${calc.total_moves_today || 0}`;
+            
+            // Güvenlik durumu
+            const safetyBadge = document.getElementById('safetyStatus');
+            if (raw.safety_alarms > 0 || raw.battery_overheat_count > 0) {
+                safetyBadge.className = 'badge bg-danger';
+                safetyBadge.textContent = 'ALARM';
+            } else {
+                safetyBadge.className = 'badge bg-success';
+                safetyBadge.textContent = 'OK';
+            }
+            
+            // Stacker robotları güncelle
+            updateStackerStatus(raw);
+            
+            // Alarmları güncelle
+            if (data.alarms && data.alarms.length > 0) {
+                document.getElementById('alarmSection').style.display = 'block';
+                document.getElementById('alarmCount').textContent = data.alarms.length;
+                updateAlarmList(data.alarms);
+            } else {
+                document.getElementById('alarmSection').style.display = 'none';
+            }
+            
+            // Detaylı veri tablosunu güncelle
+            updateDataTable(raw);
+        }
+        
+        // Stacker durumlarını güncelle
+        function updateStackerStatus(data) {
+            const container = document.getElementById('stackerStatus');
+            let html = '';
+            
+            for (let i = 1; i <= 4; i++) {
+                const status = data[`stacker_${i}_status`] || 2;
+                const task = data[`stacker_${i}_task`] || 3;
+                const locationX = data[`stacker_${i}_location_x`] || 0;
+                const locationY = data[`stacker_${i}_location_y`] || 0;
+                const dailyCount = data[`stacker_${i}_daily_count`] || 0;
+                const errorCount = data[`stacker_${i}_error_count`] || 0;
+                
+                // Durum bilgileri
+                let statusText, statusClass, statusIcon;
+                switch(status) {
+                    case 1:
+                        statusText = "ÇALIŞIYOR";
+                        statusClass = "status-online";
+                        statusIcon = "fas fa-play";
+                        break;
+                    case 2:
+                        statusText = "BEKLEMEDE";
+                        statusClass = "status-warning";
+                        statusIcon = "fas fa-pause";
+                        break;
+                    case 3:
+                        statusText = "HATA";
+                        statusClass = "status-error";
+                        statusIcon = "fas fa-exclamation-triangle";
+                        break;
+                    default:
+                        statusText = "BİLİNMİYOR";
+                        statusClass = "status-offline";
+                        statusIcon = "fas fa-question";
+                }
+                
+                // Görev bilgileri
+                let taskText, taskIcon;
+                switch(task) {
+                    case 1:
+                        taskText = "YÜK ALIYOR";
+                        taskIcon = "fas fa-arrow-down";
+                        break;
+                    case 2:
+                        taskText = "YÜK BIRAKIYOR";
+                        taskIcon = "fas fa-arrow-up";
+                        break;
+                    case 3:
+                        taskText = "BOŞTA";
+                        taskIcon = "fas fa-stop";
+                        break;
+                    default:
+                        taskText = "BEKLEMEDE";
+                        taskIcon = "fas fa-pause";
+                }
+                
+                // Raf lokasyonu hesapla
+                const rackNumber = calculateRackNumber(locationX, locationY);
+                
+                html += `
+                <div class="col-md-3 mb-3">
+                    <div class="card stacker-card ${status === 1 ? 'stacker-working' : status === 3 ? 'stacker-error' : 'stacker-waiting'}">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <strong>Stacker ${i}</strong>
+                            <span class="status-badge ${statusClass}">
+                                <i class="${statusIcon} me-1"></i>${statusText}
+                            </span>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-2">
+                                <i class="${taskIcon} me-2"></i>
+                                <span>${taskText}</span>
+                            </div>
+                            <div class="mb-2">
+                                <i class="fas fa-map-marker-alt me-2"></i>
+                                <span>${rackNumber}</span>
+                            </div>
+                            <div class="row">
+                                <div class="col-6">
+                                    <small class="text-muted">Taşıma</small>
+                                    <div class="fw-bold">${dailyCount}</div>
+                                </div>
+                                <div class="col-6">
+                                    <small class="text-muted">Hata</small>
+                                    <div class="fw-bold text-danger">${errorCount}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                `;
+            }
+            
+            container.innerHTML = html;
+        }
+        
+        // Raf numarası hesapla
+        function calculateRackNumber(x, y) {
+            if (x > 0 && y > 0 && x <= 16 && y <= 16) {
+                const rackNum = (y - 1) * 16 + x;
+                return `R-${rackNum.toString().padStart(3, '0')}`;
+            }
+            return `X:${x}, Y:${y}`;
+        }
+        
+        // Alarm listesini güncelle
+        function updateAlarmList(alarms) {
+            const alarmList = document.getElementById('alarmList');
+            alarmList.innerHTML = '';
+            
+            alarms.forEach((alarm, index) => {
+                const alarmDiv = document.createElement('div');
+                alarmDiv.className = 'alert alert-danger alert-dismissible fade show mb-2';
+                alarmDiv.innerHTML = `
+                    <div class="d-flex align-items-center">
+                        <i class="fas fa-exclamation-triangle fa-lg me-3"></i>
+                        <div>
+                            <strong>${alarm.message}</strong><br>
+                            <small class="text-muted">${alarm.timestamp} - ${alarm.parameter}</small>
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert"></button>
+                `;
+                alarmList.appendChild(alarmDiv);
+            });
+        }
+        
+        // Detaylı veri tablosunu güncelle
+        function updateDataTable(data) {
+            const tableBody = document.getElementById('dataTable');
+            
+            const dataPoints = [
+                {name: 'Toplam Kapasite', key: 'total_capacity', unit: 'adet', db: 10, byte: 0, min: 0, max: 256},
+                {name: 'Mevcut Stok', key: 'current_stock', unit: 'adet', db: 10, byte: 2, min: 0, max: 256},
+                {name: 'Günlük Giriş', key: 'daily_inbound', unit: 'adet', db: 11, byte: 0, min: 0, max: 1000},
+                {name: 'Günlük Çıkış', key: 'daily_outbound', unit: 'adet', db: 11, byte: 2, min: 0, max: 1000},
+                {name: 'Aktif Konveyör', key: 'conveyor_active', unit: 'adet', db: 30, byte: 0, min: 0, max: 262},
+                {name: 'Hatalı Konveyör', key: 'conveyor_fault', unit: 'adet', db: 30, byte: 4, min: 0, max: 262},
+                {name: 'Tıkanma Sayısı', key: 'conveyor_jam_count', unit: 'adet', db: 30, byte: 6, min: 0, max: 50},
+                {name: 'Aşırı Isınan Batarya', key: 'battery_overheat_count', unit: 'adet', db: 40, byte: 0, min: 0, max: 256},
+                {name: 'Aktif Alarmlar', key: 'active_alarms', unit: 'adet', db: 60, byte: 0, min: 0, max: 100},
+            ];
+            
+            tableBody.innerHTML = '';
+            
+            dataPoints.forEach(point => {
+                const value = data[point.key] || 0;
+                
+                // Durum belirle
+                let status = 'Normal';
+                let statusClass = 'success';
+                
+                if (point.key === 'current_stock' && value > 230) {
+                    status = 'Yüksek';
+                    statusClass = 'danger';
+                } else if (point.key === 'conveyor_fault' && value > 10) {
+                    status = 'Kritik';
+                    statusClass = 'danger';
+                } else if (point.key === 'battery_overheat_count' && value > 0) {
+                    status = 'Alarm';
+                    statusClass = 'danger';
+                } else if (point.key === 'active_alarms' && value > 0) {
+                    status = 'Uyarı';
+                    statusClass = 'warning';
+                }
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${point.name}</td>
+                    <td>${value}</td>
+                    <td>${point.unit}</td>
+                    <td>DB${point.db}</td>
+                    <td>${point.byte}</td>
+                    <td>${point.min}</td>
+                    <td>${point.max}</td>
+                    <td><span class="badge bg-${statusClass}">${status}</span></td>
+                `;
+                
+                tableBody.appendChild(row);
+            });
+        }
+        
+        // Bağlantı durumunu güncelle
+        function updateConnectionStatus(connected) {
+            const statusDiv = document.getElementById('connectionStatus');
+            if (connected) {
+                statusDiv.className = 'status-badge status-online';
+                statusDiv.innerHTML = '<i class="fas fa-circle me-1"></i>ASRS PLC Bağlı';
+            } else {
+                statusDiv.className = 'status-badge status-offline';
+                statusDiv.innerHTML = '<i class="fas fa-circle me-1"></i>Bağlı Değil';
+            }
+        }
+        
+        // PLC bağlantısını kes
+        async function disconnectPLC() {
+            try {
+                const response = await fetch('/api/plc/disconnect', {
+                    method: 'POST'
+                });
+                
+                const result = await response.json();
+                if (result.success) {
+                    alert('ASRS PLC bağlantısı kesildi');
+                    window.location.href = '/';
+                }
+            } catch (error) {
+                console.error('Disconnect error:', error);
+                alert('Bağlantı kesme hatası: ' + error);
+            }
+        }
+        
+        // Sayfa yüklendiğinde
+        document.addEventListener('DOMContentLoaded', function() {
+            // İlk güncelleme isteği
+            setTimeout(() => {
+                socket.emit('request_update');
+            }, 1000);
+        });
+    </script>
+    
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
